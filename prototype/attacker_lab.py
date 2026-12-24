@@ -1,8 +1,8 @@
 """HUMANKEY Experiment 001: black-box protocol attacker.
 
-Uses only synthetic accounts and the local demo verifier. The attacker receives
-one captured challenge/response pair, but never reads the verifier's secret.
-This evaluates the demo protocol only; it does not evaluate human-puzzle entropy.
+Synthetic local-only test. The attacker sees challenge/response pairs but never
+receives the verifier secret. This evaluates protocol binding, not human-puzzle
+entropy or production security.
 """
 from __future__ import annotations
 
@@ -15,51 +15,44 @@ from prototype.demo import LocalVerifier
 def run() -> int:
     verifier = LocalVerifier()
     account = "synthetic-user"
-
-    # Simulate one legitimate session that an observer records.
-    captured_challenge = verifier.issue(account)
-    captured_response = verifier.expected_response(captured_challenge)
-
     checks: list[tuple[str, bool]] = []
 
-    # A legitimate response is accepted once; replaying it must fail.
-    first_accept = verifier.verify(captured_challenge, captured_response)
-    replay_rejected = not verifier.verify(captured_challenge, captured_response)
-    checks.append(("captured response accepted once", first_accept))
-    checks.append(("same-session replay rejected", replay_rejected))
+    # A valid response is accepted once; exact replay must fail.
+    challenge = verifier.issue(account)
+    response = verifier.expected_response(challenge)
+    checks.append(("valid response accepted once", verifier.verify(challenge, response)))
+    checks.append(("exact replay rejected", not verifier.verify(challenge, response)))
 
-    # A captured response must not authenticate a different fresh challenge.
+    # Each mutation is tested against a response for that exact original challenge.
+    original = verifier.issue(account)
+    original_response = verifier.expected_response(original)
+    altered_account = replace(original, account="other-synthetic-user")
+    checks.append(("account-field modification rejected",
+                   not verifier.verify(altered_account, original_response)))
+
+    original = verifier.issue(account)
+    original_response = verifier.expected_response(original)
+    altered_nonce = replace(original, nonce=secrets.token_hex(32))
+    checks.append(("nonce modification rejected",
+                   not verifier.verify(altered_nonce, original_response)))
+
+    original = verifier.issue(account)
+    original_response = verifier.expected_response(original)
+    altered_version = replace(original, version=2)
+    checks.append(("unsupported version rejected",
+                   not verifier.verify(altered_version, original_response)))
+
+    original = verifier.issue(account)
+    original_response = verifier.expected_response(original)
     fresh = verifier.issue(account)
-    checks.append((
-        "captured response rejected for fresh challenge",
-        not verifier.verify(fresh, captured_response),
-    ))
-
-    # Altering fields bound into the authenticated message must invalidate it.
-    account_challenge = verifier.issue(account)
-    checks.append((
-        "account substitution rejected",
-        not verifier.verify(replace(account_challenge, account="other-user"), captured_response),
-    ))
-
-    nonce_challenge = verifier.issue(account)
-    checks.append((
-        "nonce substitution rejected",
-        not verifier.verify(replace(nonce_challenge, nonce=secrets.token_hex(32)), captured_response),
-    ))
-
-    version_challenge = verifier.issue(account)
-    checks.append((
-        "unsupported/downgraded version rejected",
-        not verifier.verify(replace(version_challenge, version=0), captured_response),
-    ))
+    checks.append(("captured response rejected on fresh challenge",
+                   not verifier.verify(fresh, original_response)))
 
     for label, passed in checks:
         print(f'{"PASS" if passed else "FAIL"}  {label}')
-
     failures = sum(not passed for _, passed in checks)
     print(f"\nResult: {len(checks) - failures}/{len(checks)} checks passed")
-    print("Scope: local HMAC/nonce protocol sketch only; not a security proof.")
+    print("Scope: local HMAC/nonce demo only; not a security proof.")
     return 1 if failures else 0
 
 
