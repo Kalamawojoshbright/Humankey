@@ -1,0 +1,48 @@
+name: HUMANKEY research checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  protocol-experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run automated protocol tests
+        run: python -m unittest discover -s tests -v
+      - name: Run attacker experiment
+        run: python -m prototype.attacker_lab
+      - name: Save experiment record
+        if: always()
+        run: |
+          mkdir -p research-results
+          {
+            echo "# HUMANKEY scheduled research check"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- UTC time: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "- Scope: local HMAC/nonce protocol demonstration only"
+            echo
+            python -m prototype.attacker_lab
+          } > research-results/experiment-001.txt
+      - name: Upload experiment record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: humankey-experiment-001-${{ github.run_number }}
+          path: research-results/experiment-001.txt
+          retention-days: 30
