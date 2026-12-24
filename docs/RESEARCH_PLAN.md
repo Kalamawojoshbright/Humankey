@@ -26,11 +26,11 @@ A user-defined multimodal relationship challenge may provide a memorable interac
 ### M3 — Adversarial evaluation
 - [ ] Build a guessing baseline using common choices.
 - [ ] Simulate an observer with recorded sessions.
-- [ ] Test response prediction from repeated observations.
+- [x] Test response prediction from repeated observations (Experiment 002).
 - [ ] Test replay, tampering, challenge collisions and rate-limit bypass.
-- [ ] Evaluate multimodal AI inference only on synthetic or consented test data.
+- [x] Compare static, shuffled-display and secret-keyed session transforms in a synthetic observer model (Experiment 003).\n- [ ] Evaluate multimodal AI inference only on synthetic or consented test data.
 
-### M4 — Comparative evaluation
+### M3.5 — Adaptive challenge research\n- [x] Test whether visual shuffling alone reduces leakage.\n- [x] Compare fresh-session secret-keyed transforms against stable mappings.\n- [ ] Test online guessing, replay, key compromise and usability costs of adaptive challenges.\n\n### M4 — Comparative evaluation
 - [ ] Compare with passwords and passkeys under the same threat model.
 - [ ] Measure phishing resistance, recovery risk, accessibility and user friction.
 - [ ] Publish negative results as well as improvements.
