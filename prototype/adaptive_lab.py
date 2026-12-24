@@ -3,7 +3,7 @@
 Synthetic-only comparison:
 - static: each semantic cue always has the same private response;
 - shuffled: display positions change, but semantic cue identity is still visible;
-- session-keyed: a secret-keyed PRF-like transform changes the response per session.
+- session-keyed: a secret-keyed HMAC transform changes the response per session.
 
 The session-keyed arm is a model of standard cryptographic randomization, not a
 new cipher and not a deployable HUMANKEY protocol. The key is assumed secret.
@@ -40,8 +40,8 @@ def _trials(session: int, *, shuffled: bool) -> list[tuple[int, int]]:
     order = list(range(CUES))
     if shuffled:
         rng.shuffle(order)
-    # Each trial exposes a semantic cue label and the selected response.
-    return [(cue, mapping[cue]) for cue in order for _ in range(TRIALS_PER_SESSION // CUES)]
+    return [(cue, mapping[cue]) for cue in order
+            for _ in range(TRIALS_PER_SESSION // CUES)]
 
 
 def _majority_predictor(training: list[tuple[int, int]]) -> dict[int, int]:
@@ -49,7 +49,8 @@ def _majority_predictor(training: list[tuple[int, int]]) -> dict[int, int]:
     for cue, response in training:
         counts.setdefault(cue, {})
         counts[cue][response] = counts[cue].get(response, 0) + 1
-    return {cue: max(options, key=options.get) for cue, options in counts.items()}
+    return {cue: max(options, key=options.get)
+            for cue, options in counts.items()}
 
 
 def _accuracy_static(*, shuffled: bool) -> float:
@@ -62,25 +63,33 @@ def _accuracy_static(*, shuffled: bool) -> float:
 
 
 def _accuracy_session_keyed() -> float:
-    # Attacker learns every response in training sessions. Test sessions have
-    # fresh contexts; the attacker has no secret key to derive their outputs.
-    learned = {
-        (session, cue): _prf_response(cue, session)
-        for session in range(TRAIN_SESSIONS)
-        for cue in range(CUES)
-    }
+    # No key and no observations from the target session: best baseline is random.
     rng = random.Random(SEED + 999)
-    correct = 0
-    total = 0
+    correct = total = 0
     for session in range(TRAIN_SESSIONS, TRAIN_SESSIONS + TEST_SESSIONS):
         for _ in range(TRIALS_PER_SESSION):
             cue = rng.randrange(CUES)
-            # Best simple strategy without the key: random choice.
             guess = rng.randrange(CHOICES)
-            actual = _prf_response(cue, session)
-            correct += guess == actual
+            correct += guess == _prf_response(cue, session)
             total += 1
     return correct / total
+
+
+def _accuracy_within_session(observed_cues: int) -> float:
+    """Predict one fresh response per cue after observing some cues this session."""
+    if not 0 <= observed_cues <= CUES:
+        raise ValueError("observed_cues must be between 0 and CUES")
+    target_session = TRAIN_SESSIONS + TEST_SESSIONS
+    known = {
+        cue: _prf_response(cue, target_session)
+        for cue in range(observed_cues)
+    }
+    rng = random.Random(SEED + 12345 + observed_cues)
+    correct = 0
+    for cue in range(CUES):
+        guess = known.get(cue, rng.randrange(CHOICES))
+        correct += guess == _prf_response(cue, target_session)
+    return correct / CUES
 
 
 def run() -> int:
@@ -88,16 +97,20 @@ def run() -> int:
     shuffled = _accuracy_static(shuffled=True)
     keyed = _accuracy_session_keyed()
     print("HUMANKEY Experiment 003: observation resistance")
-    print("Attacker: observes 40 synthetic sessions, predicts 20 fresh sessions.")
+    print("Attacker trains on 40 sessions, then predicts 20 fresh sessions.")
     print("Strategy                         | Fresh-session accuracy")
     print(f"Static relationship              | {static:.1%}")
     print(f"Shuffled display, visible labels  | {shuffled:.1%}")
     print(f"Secret-keyed session transform   | {keyed:.1%}")
-    print("\nExpected interpretation:")
-    print("- Shuffling positions alone does not hide a stable semantic mapping.")
-    print("- A secret-keyed fresh-session transform blocks this simple cross-session")
-    print("  learner, but moves security into key protection and protocol design.")
-    print("- This is a toy PRF demonstration, not proof against AI or a full attack.")
+    print("\nSame-session observation test (key remains secret):")
+    for observed in (0, 2, 4, 8):
+        print(f"Observed {observed}/{CUES} distinct cues      | "
+              f"{_accuracy_within_session(observed):.1%}")
+    print("\nInterpretation:")
+    print("- Position shuffling alone does not hide a stable semantic mapping.")
+    print("- A fresh secret-keyed transform blocks this simple cross-session learner.")
+    print("- Once a cue's response is observed in the current session, that cue leaks.")
+    print("- This is a synthetic HMAC model, not proof against AI or a full attack.")
     return 0
 
 
